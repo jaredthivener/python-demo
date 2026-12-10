@@ -9,7 +9,7 @@ authors = [{name = "Jared Thivener"}]
 
 dependencies = [
     "fastapi==0.165.2",
-    "uvicorn[standard]==0.55.0",
+    "uvicorn[standard]==0.56.0",
     "rich==15.0.0",
     "httpx2==2.18.0",
 ]
