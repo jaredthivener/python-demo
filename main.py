@@ -1,6 +1,7 @@
 """Demo FastAPI app: an in-memory Books API with Rich access logging and health endpoints."""
 
 import asyncio
+import json
 import logging
 import os
 import random
@@ -16,6 +17,7 @@ from uuid import UUID
 
 import httpx2
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, Response, status
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import PlainTextResponse, RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from rich.console import Console
@@ -58,7 +60,8 @@ OPENAPI_TAGS = [
 # ---------------- Logging setup ----------------
 # RichHandler already renders the time, level, and source columns, so the formatter
 # must emit only the message or each of them is printed twice.
-log_handler = RichHandler(markup=True)
+# Markup stays off: a traceback can contain request text, and a stray "[/x]" would crash logging.
+log_handler = RichHandler(markup=False)
 log_handler.setFormatter(logging.Formatter("%(message)s"))
 logging.basicConfig(level="INFO", handlers=[log_handler])
 logger = logging.getLogger(APP_NAME)
@@ -455,6 +458,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Run the optional traffic generator for the lifetime of the app."""
     traffic_task: asyncio.Task[None] | None = None
     if traffic_generator_enabled():
+        server_port()  # fail at startup, not inside the background task
         traffic_task = asyncio.create_task(generate_traffic())
         logger.info("Background traffic generator enabled")
     yield
@@ -480,6 +484,18 @@ app = FastAPI(
     openapi_tags=OPENAPI_TAGS,
 )
 app.state.book_store = build_book_store()
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error_response(_: Request, exc: RequestValidationError) -> Response:
+    """Return 422 without echoing the input, which may be huge or impossible to encode."""
+    errors = [{key: error[key] for key in ("type", "loc", "msg")} for error in exc.errors()]
+    # json.dumps escapes lone surrogates in field names; JSONResponse would raise on them.
+    return Response(
+        json.dumps({"detail": errors}),
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        media_type="application/json",
+    )
 
 
 # ---------------- Traffic Generator ----------------

@@ -178,12 +178,13 @@ ENABLE_CHAOS_HEADERS=true uvicorn main:app --reload --no-access-log
     {
       "type": "string_too_short",
       "loc": ["body", "title"],
-      "msg": "String should have at least 1 character",
-      "input": ""
+      "msg": "String should have at least 1 character"
     }
   ]
 }
 ```
+
+The rejected value is not echoed back, because it can be very large or impossible to encode as JSON.
 
 ## Data model
 
