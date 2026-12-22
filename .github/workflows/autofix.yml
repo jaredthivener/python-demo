@@ -52,7 +52,7 @@ jobs:
           cache-dependency-path: website/package-lock.json
 
       - name: Install Python dependencies
-        run: uv sync --group dev
+        run: uv sync --locked --group dev
 
       - name: Install website dependencies
         working-directory: website

@@ -4,11 +4,16 @@ set -euo pipefail
 repo_root="$(git rev-parse --show-toplevel)"
 cd "$repo_root"
 
+before="$(git diff | git hash-object --stdin)"
+
 echo "[pre-commit] Running repo fix loop (make fix)..."
 make fix
 
 echo "[pre-commit] Running full validation loop (make check)..."
 make check
 
-echo "[pre-commit] Staging fixes to tracked files..."
-git add -u
+# Never stage for the user: that would commit changes they left out on purpose.
+if [[ "$(git diff | git hash-object --stdin)" != "$before" ]]; then
+	echo "[pre-commit] make fix changed files. Review and stage them, then commit again." >&2
+	exit 1
+fi

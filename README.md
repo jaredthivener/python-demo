@@ -143,7 +143,7 @@ make install-hooks
 
 With hooks installed:
 
-- pre-commit runs `make fix` and `make check`
+- pre-commit runs `make fix` and `make check`, and stops the commit if fixes changed any files so you can review and stage them
 - pre-push runs `make check`
 - direct pushes to `main` are blocked by default unless you explicitly set `ALLOW_PROD_PUSH=true`
 
@@ -152,6 +152,15 @@ Example intentional main push:
 ```bash
 ALLOW_PROD_PUSH=true git push origin main
 ```
+
+## Claude Code harness
+
+`.claude/` holds the shared Claude Code setup. Project instructions stay in `AGENTS.md`. The hooks need `jq`.
+
+- After each edit to a Python file, a hook runs `ruff check --fix` and `ruff format` on it.
+- Before Claude finishes, a hook runs `make check-backend` if there are uncommitted Python, `pyproject.toml`, or `uv.lock` changes, and sends failures back to Claude once.
+- Shell commands Claude runs are sandboxed, and reads of `.env*` files are denied.
+- Agents: `perf-auditor`, `security-reviewer`, `test-architect`. Skills: `fastapi-endpoint`, `scaling-design`.
 
 ## Docker
 
@@ -180,7 +189,7 @@ Every request is logged with:
 - Response size
 - Client IP
 - HTTP method
-- Request path
+- Request path (percent-encoded, without the query string, which can carry secrets)
 - `X-Request-ID` (a safe client-supplied value is reused, anything else is replaced with a UUID)
 
 The level column follows the status: `INFO` below 400, `WARNING` for 4xx, `ERROR` for 5xx. It uses the same colors as the app's own log lines, and the line is emitted through the `python-demo.access` logger so you can also filter or ship it by level.
@@ -189,6 +198,8 @@ The level column follows the status: `INFO` below 400, `WARNING` for 4xx, `ERROR
 
 ```text
 python-demo/
+├── .claude/
+├── AGENTS.md
 ├── main.py
 ├── tests/
 ├── Dockerfile

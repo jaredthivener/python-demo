@@ -184,6 +184,22 @@ def test_patch_with_empty_payload_returns_book_unchanged(client: TestClient) -> 
     assert response.json()["title"] == "Clean Code"
 
 
+@pytest.mark.parametrize("field", ["title", "author"])
+def test_blank_text_is_rejected_on_create_and_patch(client: TestClient, field: str) -> None:
+    book = {"title": "Refactoring", "author": "Martin Fowler", "year": 2018}
+
+    created = client.post("/api/v1/books", json=book | {field: "   "})
+    patched = client.patch(f"/api/v1/books/{BOOK_ID}", json={field: "   "})
+
+    assert (created.status_code, patched.status_code) == (422, 422)
+
+
+def test_surrounding_whitespace_is_stripped(client: TestClient) -> None:
+    response = client.patch(f"/api/v1/books/{BOOK_ID}", json={"title": "  Clean Code 2  "})
+
+    assert response.json()["title"] == "Clean Code 2"
+
+
 def test_patch_rejects_unknown_fields(client: TestClient) -> None:
     response = client.patch(f"/api/v1/books/{BOOK_ID}", json={"id": str(UUID(int=1))})
 
@@ -501,8 +517,26 @@ def test_middleware_prints_the_access_line(
     client.get("/api/v1/books?limit=1", headers={"X-Request-ID": "abc-123"})
 
     printed = buffer.getvalue().strip()
-    assert printed.endswith("/api/v1/books?limit=1")
+    assert printed.endswith("/api/v1/books")
     assert "abc-123" in printed
+
+
+def test_access_log_omits_query_values(
+    client: TestClient, access_records: list[logging.LogRecord]
+) -> None:
+    client.get("/api/v1/books/search?q=private&token=secret123")
+
+    (record,) = access_records
+    assert record.getMessage().endswith(" /api/v1/books/search")
+
+
+def test_access_log_escapes_control_characters_in_the_path(
+    client: TestClient, access_records: list[logging.LogRecord]
+) -> None:
+    client.get("/x%1b%5B2J%0aFAKE%3Fy")
+
+    (record,) = access_records
+    assert record.getMessage().endswith(" /x%1B%5B2J%0AFAKE%3Fy")
 
 
 # ---------------- Access log levels ----------------
