@@ -23,6 +23,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from rich.console import Console
 from rich.logging import RichHandler
 from rich.text import Text
+from starlette.middleware.body_limit import RequestBodyLimitMiddleware
 
 # ---------------- Configuration ----------------
 APP_NAME = "python-demo"
@@ -34,6 +35,7 @@ FAVICON_CACHE_SECONDS = 31_536_000
 DEFAULT_SERVER_PORT = 8000
 DEFAULT_PAGE_LIMIT = 20
 MAX_PAGE_LIMIT = 100
+MAX_BODY_BYTES = 64 * 1024  # far above the largest valid book
 ALLOWED_FORCED_ERROR_CODES = {400, 404, 409, 500, 503}
 REQUEST_ID_HEADER = "X-Request-ID"
 # Only echo client-supplied IDs that are short and log-safe; anything else is replaced.
@@ -484,6 +486,9 @@ app = FastAPI(
     openapi_tags=OPENAPI_TAGS,
 )
 app.state.book_store = build_book_store()
+# Added before the access-log middleware, so it runs inside it and rejections are still logged.
+# FastAPI's own max_body_size setting runs outside all middleware.
+app.add_middleware(RequestBodyLimitMiddleware, max_body_size=MAX_BODY_BYTES)
 
 
 @app.exception_handler(RequestValidationError)

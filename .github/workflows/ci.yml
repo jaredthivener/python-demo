@@ -16,7 +16,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: '3.14'
+          python-version-file: .python-version
 
       - name: Set up uv
         uses: astral-sh/setup-uv@v7
@@ -30,6 +30,12 @@ jobs:
       - name: Build container image
         run: docker build -t python-demo .
 
+      - name: Smoke test container image
+        run: |
+          docker run --detach --name app --publish 8000:8000 python-demo
+          curl --fail --silent --show-error --retry 10 --retry-delay 1 --retry-all-errors \
+            http://127.0.0.1:8000/api/ps || { docker logs app; exit 1; }
+
   docs:
     runs-on: ubuntu-latest
     steps:
@@ -39,7 +45,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: '3.14'
+          python-version-file: .python-version
 
       - name: Set up uv
         uses: astral-sh/setup-uv@v7

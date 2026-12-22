@@ -57,21 +57,28 @@ See [Cloud IAM / Workload Identity](../auth/managed-identity.md) for how each cl
 ## Dockerfile (works on all clouds)
 
 ```dockerfile
-FROM python:3.14-slim
-COPY --from=ghcr.io/astral-sh/uv:0.13.1 /uv /usr/local/bin/uv
-ENV UV_PYTHON_DOWNLOADS=never PATH="/app/.venv/bin:$PATH"
+# Pinned digests never receive patches. To refresh one, copy the digest printed by:
+#   docker buildx imagetools inspect cgr.dev/chainguard/python:latest
+FROM cgr.dev/chainguard/python:latest-dev@sha256:70f24621cb7ba9e617eef004b9e195978024dcb0f2cfa0ef9f8f73928bc5e808 AS build
+USER root
+ENV UV_PYTHON_DOWNLOADS=never
 WORKDIR /app
 COPY pyproject.toml uv.lock ./
-RUN uv sync --frozen --no-dev
+RUN uv sync --locked --no-dev
+
+FROM cgr.dev/chainguard/python:latest@sha256:d490e5ff929cbdd22e93dc99c11eb67d568360d054e8675f2f3f6dc643341bc9
+ENV PATH="/app/.venv/bin:$PATH"
+WORKDIR /app
+COPY --from=build /app/.venv ./.venv
 COPY main.py ./
-USER nobody
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+USER 65532
+ENTRYPOINT ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
 ```
 
-This is the same `Dockerfile` checked in at the repo root, and CI builds it on every pull request so the docs cannot drift from it.
+This is the same `Dockerfile` checked in at the repo root, and CI builds and starts it on every pull request so the docs cannot drift from it.
 
-:::note Python 3.14
-The app requires Python 3.14+. If a managed runtime on your platform does not offer 3.14 yet, deploy the container image above instead.
+:::note Python version
+The container runs Python 3.15, and the app requires 3.14+. If a managed runtime on your platform does not offer 3.14 yet, deploy the container image above instead.
 :::
 
 :::warning State is per process
