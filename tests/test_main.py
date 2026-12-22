@@ -8,6 +8,7 @@ import tomllib
 from collections.abc import Iterator
 from datetime import datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from uuid import UUID
 
 import httpx2
@@ -138,6 +139,35 @@ def test_invalid_payload_returns_422(client: TestClient) -> None:
     assert response.status_code == 422
 
 
+@pytest.mark.parametrize(
+    "title",
+    ["NaN", "Infinity", r'"\ud800"', r'{"\ud800": 1}', "[" * 5000 + "]" * 5000],
+    ids=["nan", "infinity", "surrogate", "surrogate-key", "deeply-nested"],
+)
+@pytest.mark.parametrize(
+    ("method", "path"), [("POST", "/api/v1/books"), ("PATCH", f"/api/v1/books/{BOOK_ID}")]
+)
+def test_input_that_cannot_be_echoed_returns_422(
+    client: TestClient, method: str, path: str, title: str
+) -> None:
+    body = f'{{"title": {title}, "author": "a", "year": 2000}}'
+
+    response = client.request(
+        method, path, content=body, headers={"Content-Type": "application/json"}
+    )
+
+    assert response.status_code == 422
+
+
+def test_validation_errors_locate_the_field_without_echoing_input(client: TestClient) -> None:
+    response = client.patch(f"/api/v1/books/{BOOK_ID}", json={"year": "secret"})
+
+    (error,) = response.json()["detail"]
+    assert error["loc"] == ["body", "year"]
+    assert error.keys() == {"type", "loc", "msg"}
+    assert "secret" not in response.text
+
+
 def test_invalid_uuid_returns_422(client: TestClient) -> None:
     response = client.get("/api/v1/books/not-a-uuid")
 
@@ -170,6 +200,39 @@ def test_head_status_returns_monitoring_header(client: TestClient) -> None:
 
 
 # ---------------- PATCH / DELETE edge cases ----------------
+def test_patch_is_saved_and_keeps_every_other_field(client: TestClient) -> None:
+    original = client.get(f"/api/v1/books/{BOOK_ID}").json()
+
+    client.patch(f"/api/v1/books/{BOOK_ID}", json={"year": 2022})
+
+    assert client.get(f"/api/v1/books/{BOOK_ID}").json() == original | {"year": 2022}
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "accepted"),
+    [
+        ("year", 1899, False),
+        ("year", 1900, True),
+        ("year", 2100, True),
+        ("year", 2101, False),
+        ("title", "x" * 200, True),
+        ("title", "x" * 201, False),
+        ("author", "x" * 100, True),
+        ("author", "x" * 101, False),
+    ],
+)
+def test_field_limits_apply_to_create_and_patch(
+    client: TestClient, field: str, value: str | int, accepted: bool
+) -> None:
+    book = {"title": "Refactoring", "author": "Martin Fowler", "year": 2018}
+
+    created = client.post("/api/v1/books", json=book | {field: value})
+    patched = client.patch(f"/api/v1/books/{BOOK_ID}", json={field: value})
+
+    expected = (201, 200) if accepted else (422, 422)
+    assert (created.status_code, patched.status_code) == expected
+
+
 def test_patch_rejects_explicit_null_for_required_field(client: TestClient) -> None:
     response = client.patch(f"/api/v1/books/{BOOK_ID}", json={"title": None})
 
@@ -226,6 +289,34 @@ def test_unknown_book_returns_404(client: TestClient, method: str) -> None:
 
 
 # ---------------- Pagination and search ----------------
+@pytest.mark.parametrize(
+    ("path", "total", "title"),
+    [
+        ("/api/v1/books?skip=1&limit=1", 3, "The Pragmatic Programmer"),
+        (
+            "/api/v1/books/search?q=martin&skip=1&limit=1",
+            2,
+            "Designing Data-Intensive Applications",
+        ),
+    ],
+)
+def test_skip_and_limit_select_one_page_of_the_full_result(
+    client: TestClient, path: str, total: int, title: str
+) -> None:
+    body = client.get(path).json()
+
+    assert [item["title"] for item in body["items"]] == [title]
+    assert (body["total"], body["skip"], body["limit"]) == (total, 1, 1)
+
+
+@pytest.mark.parametrize(("query", "limit"), [("", 20), ("?limit=100", 100)])
+def test_default_and_maximum_page_limit(client: TestClient, query: str, limit: int) -> None:
+    response = client.get(f"/api/v1/books{query}")
+
+    assert response.status_code == 200
+    assert response.json()["limit"] == limit
+
+
 def test_pagination_skip_past_end_returns_empty_items(client: TestClient) -> None:
     body = client.get("/api/v1/books?skip=10").json()
 
@@ -318,7 +409,7 @@ def test_unsafe_incoming_request_id_is_replaced(client: TestClient, value: str) 
 
 
 def test_unhandled_exception_returns_500_with_request_id(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     def boom(self: main.InMemoryBookStore) -> None:
         raise RuntimeError("boom")
@@ -330,6 +421,32 @@ def test_unhandled_exception_returns_500_with_request_id(
     assert response.status_code == 500
     assert response.text == "Internal server error"
     assert response.headers["X-Request-ID"]
+    # The traceback is logged with the same ID, so a client report can be traced to its cause.
+    (record,) = [record for record in caplog.records if record.name == "python-demo"]
+    assert response.headers["X-Request-ID"] in record.getMessage()
+    assert record.exc_info is not None
+    assert isinstance(record.exc_info[1], RuntimeError)
+
+
+def test_markup_in_an_exception_does_not_break_error_logging(
+    client: TestClient,
+    access_records: list[logging.LogRecord],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def boom(self: main.InMemoryBookStore) -> None:
+        raise RuntimeError("[/x]")
+
+    buffer = io.StringIO()
+    monkeypatch.setattr(main.log_handler, "console", Console(file=buffer, width=200))
+    # pytest configures the root logger first, so the app's handler has to be attached here.
+    monkeypatch.setattr(main.logger, "handlers", [main.log_handler])
+    monkeypatch.setattr(main.InMemoryBookStore, "list", boom)
+
+    response = client.get("/api/v1/books")
+
+    assert response.status_code == 500
+    assert "RuntimeError: [/x]" in buffer.getvalue()
+    assert len(access_records) == 1
 
 
 # ---------------- Helpers ----------------
@@ -386,16 +503,22 @@ def test_deployment_docs_dockerfile_matches_the_repo_dockerfile() -> None:
 # ---------------- Traffic generator ----------------
 def test_traffic_generator_requests_known_paths(monkeypatch: pytest.MonkeyPatch) -> None:
     seen: list[str] = []
+    ports: set[int | None] = set()
+    delays: list[float] = []
 
     def handler(request: httpx2.Request) -> httpx2.Response:
+        assert len(seen) < 100, "generator never pauses"
         seen.append(request.url.path)
+        ports.add(request.url.port)
         return httpx2.Response(200)
 
     real_sleep = asyncio.sleep
 
-    async def fast_sleep(_: float) -> None:
+    async def fast_sleep(delay: float) -> None:
+        delays.append(delay)
         await real_sleep(0)
 
+    monkeypatch.setenv("SERVER_PORT", "9123")
     monkeypatch.setattr(main.asyncio, "sleep", fast_sleep)
 
     async def run() -> None:
@@ -417,15 +540,20 @@ def test_traffic_generator_requests_known_paths(monkeypatch: pytest.MonkeyPatch)
         "/api/status",
         "/api/redirect",
     }
+    assert ports == {9123}
+    assert min(delays) > 0  # a zero delay would flood the server
 
 
-def test_traffic_generator_survives_request_errors(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("error", [httpx2.ConnectError, httpx2.ReadTimeout])
+def test_traffic_generator_survives_request_errors(
+    monkeypatch: pytest.MonkeyPatch, error: type[httpx2.TransportError]
+) -> None:
     calls = 0
 
     def handler(request: httpx2.Request) -> httpx2.Response:
         nonlocal calls
         calls += 1
-        raise httpx2.ConnectError("down")
+        raise error("down")
 
     real_sleep = asyncio.sleep
 
@@ -437,7 +565,7 @@ def test_traffic_generator_survives_request_errors(monkeypatch: pytest.MonkeyPat
     async def run() -> None:
         task = asyncio.create_task(main.generate_traffic(transport=httpx2.MockTransport(handler)))
         async with asyncio.timeout(5):
-            while calls < 3:
+            while calls < 3 and not task.done():
                 await real_sleep(0)
         assert not task.done()
         task.cancel()
@@ -466,6 +594,23 @@ def test_lifespan_starts_and_stops_traffic_generator(monkeypatch: pytest.MonkeyP
 
     assert started
     assert stopped
+
+
+def test_invalid_server_port_stops_startup(monkeypatch: pytest.MonkeyPatch) -> None:
+    started = False
+
+    async def fake_generate(**_: object) -> None:
+        nonlocal started
+        started = True
+
+    monkeypatch.setenv("ENABLE_TRAFFIC_GENERATOR", "true")
+    monkeypatch.setenv("SERVER_PORT", "abc")
+    monkeypatch.setattr(main, "generate_traffic", fake_generate)
+
+    with pytest.raises(ValueError, match="abc"), TestClient(app):
+        pass
+
+    assert not started
 
 
 # ---------------- Access log line ----------------
@@ -519,6 +664,21 @@ def test_middleware_prints_the_access_line(
     printed = buffer.getvalue().strip()
     assert printed.endswith("/api/v1/books")
     assert "abc-123" in printed
+
+
+def test_access_log_reports_elapsed_time_in_milliseconds(
+    client: TestClient,
+    access_records: list[logging.LogRecord],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ticks = iter([10.0, 10.25])
+    # Replace main's reference only: the event loop also reads time.monotonic.
+    monkeypatch.setattr(main, "time", SimpleNamespace(monotonic=lambda: next(ticks)))
+
+    client.get("/api/ps")
+
+    (record,) = access_records
+    assert " 250.00ms " in record.getMessage()
 
 
 def test_access_log_omits_query_values(
@@ -692,6 +852,7 @@ def test_app_log_lines_show_time_and_level_once(monkeypatch: pytest.MonkeyPatch)
         (),
         None,
     )
+    record.created = 0.0  # Rich hides a time equal to the previous line's, so make it unique
 
     main.log_handler.handle(record)
 
