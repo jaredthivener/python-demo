@@ -161,6 +161,7 @@ The search is case-insensitive and matches both title and author.
 | `422 Unprocessable Entity` | Validation error (Pydantic) — body contains field-level errors |
 | `404 Not Found`            | Book UUID not in store (GET, PATCH, and DELETE)                |
 | `405 Method Not Allowed`   | Wrong HTTP verb                                                |
+| `413 Content Too Large`    | Request body is over 64 KiB                                    |
 | `400 Bad Request`          | Invalid `X-Force-Error` header when chaos mode is enabled      |
 | `500` / `503`              | Forced demo failures when chaos mode is enabled                |
 

@@ -159,6 +159,24 @@ def test_input_that_cannot_be_echoed_returns_422(
     assert response.status_code == 422
 
 
+@pytest.mark.parametrize("chunked", [False, True], ids=["content-length", "chunked"])
+@pytest.mark.parametrize(("extra", "status_code"), [(0, 201), (1, 413)])
+def test_request_body_size_is_limited(
+    client: TestClient, chunked: bool, extra: int, status_code: int
+) -> None:
+    book = b'{"title": "Refactoring", "author": "Martin Fowler", "year": 2018}'
+    body = book.ljust(main.MAX_BODY_BYTES + extra)
+
+    response = client.post(
+        "/api/v1/books",
+        content=iter([body]) if chunked else body,
+        headers={"Content-Type": "application/json"},
+    )
+
+    assert response.status_code == status_code
+    assert response.headers["X-Request-ID"]
+
+
 def test_validation_errors_locate_the_field_without_echoing_input(client: TestClient) -> None:
     response = client.patch(f"/api/v1/books/{BOOK_ID}", json={"year": "secret"})
 

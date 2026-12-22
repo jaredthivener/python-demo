@@ -169,7 +169,7 @@ docker build -t python-demo .
 docker run --rm -p 8000:8000 python-demo
 ```
 
-CI builds this image on every pull request. The Books store is in memory, so run a single replica.
+The image uses Chainguard's minimal Python base, pinned by digest: it runs as a non-root user and has no shell. CI builds and starts it on every pull request. The Books store is in memory, so run a single replica.
 
 ## Production deployment guardrail
 
