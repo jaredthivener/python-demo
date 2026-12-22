@@ -143,7 +143,7 @@ make install-hooks
 
 With hooks installed:
 
-- pre-commit runs `make fix` and `make check`
+- pre-commit runs `make fix` and `make check`, and stops the commit if fixes changed any files so you can review and stage them
 - pre-push runs `make check`
 - direct pushes to `main` are blocked by default unless you explicitly set `ALLOW_PROD_PUSH=true`
 
@@ -180,7 +180,7 @@ Every request is logged with:
 - Response size
 - Client IP
 - HTTP method
-- Request path
+- Request path (percent-encoded, without the query string, which can carry secrets)
 - `X-Request-ID` (a safe client-supplied value is reused, anything else is replaced with a UUID)
 
 The level column follows the status: `INFO` below 400, `WARNING` for 4xx, `ERROR` for 5xx. It uses the same colors as the app's own log lines, and the line is emitted through the `python-demo.access` logger so you can also filter or ship it by level.

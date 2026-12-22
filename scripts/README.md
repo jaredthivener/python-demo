@@ -74,7 +74,7 @@ Recommended usage:
 
 With hooks installed, production safety defaults are enforced locally:
 
-- pre-commit: `make fix` + `make check`
+- pre-commit: `make fix` + `make check`; stops the commit if fixes changed files, and never stages them for you
 - pre-push: `make check`
 - pushes to `main` require explicit override: `ALLOW_PROD_PUSH=true`
 

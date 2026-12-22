@@ -11,6 +11,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from typing import Annotated, Literal, Self
+from urllib.parse import quote
 from uuid import UUID
 
 import httpx2
@@ -89,6 +90,9 @@ access_logger.addHandler(AccessLogHandler())
 class BookBase(BaseModel):
     """Fields shared by every book payload."""
 
+    # Strip before min_length runs, so whitespace-only text is rejected.
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     title: str = Field(min_length=1, max_length=200)
     author: str = Field(min_length=1, max_length=100)
     year: int = Field(ge=1900, le=2100)
@@ -103,7 +107,7 @@ class BookCreate(BookBase):
 class BookUpdate(BaseModel):
     """Request body for a partial update; omitted fields are left unchanged."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     title: str | None = Field(default=None, min_length=1, max_length=200)
     author: str | None = Field(default=None, min_length=1, max_length=100)
@@ -539,9 +543,9 @@ async def colorful_access_log(
     response.headers[REQUEST_ID_HEADER] = request_id
 
     latency_ms = (time.monotonic() - start) * 1000.0
-    path = request.url.path
-    if request.url.query:
-        path = f"{path}?{request.url.query}"
+    # Re-encode the decoded path so control characters cannot reach the terminal, and leave
+    # the query string out because it can carry secrets.
+    path = quote(request.scope["path"])
 
     access_logger.log(
         access_log_level(status_code),
