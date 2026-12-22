@@ -486,8 +486,8 @@ app = FastAPI(
     openapi_tags=OPENAPI_TAGS,
 )
 app.state.book_store = build_book_store()
-# Added before the access-log middleware, so it runs inside it and rejections are still logged.
-# FastAPI's own max_body_size setting runs outside all middleware.
+# Added before the access-log middleware, so it runs inside it and every 413 gets X-Request-ID.
+# FastAPI's own max_body_size setting can reply from outside it, without that header.
 app.add_middleware(RequestBodyLimitMiddleware, max_body_size=MAX_BODY_BYTES)
 
 
