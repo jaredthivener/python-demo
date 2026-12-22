@@ -1,0 +1,42 @@
+name: Update image digests
+
+# Dependabot does not refresh the digest behind a fixed tag such as `latest`.
+on:
+  schedule:
+    - cron: "17 12 * * 1"
+  workflow_dispatch:
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Open a pull request with new digests
+        id: digests
+        uses: chainguard-dev/digestabot@d59cd9eb405aa2cc96fe1f91cd7244600cb601e5 # v1.3.4
+        with:
+          # The deployment docs must match the Dockerfile. No space after the comma.
+          include-files: Dockerfile,index.md
+          use-gitsign: "false"
+          verify-signatures: |
+            - images: cgr.dev/chainguard/
+              identity: https://github.com/chainguard-images/images/.github/workflows/release.yaml@refs/heads/main
+              issuer: https://token.actions.githubusercontent.com
+          author: github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>
+          labels-for-pr: ""
+          branch-for-pr: automation/image-digests
+          commit-message: "chore(deps): update container image digests"
+          title-for-pr: "chore(deps): update container image digests"
+          description-for-pr: |
+            Newer builds of the pinned container images, with their signatures verified.
+
+            Check that the image's Python version is still the one the project expects.
+
+      - name: Fail if a signature could not be verified
+        if: steps.digests.outputs.verification_failures != '[]'
+        run: exit 1
