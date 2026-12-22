@@ -31,15 +31,21 @@ target-version = "py314"
 line-length = 100
 
 [tool.ruff.lint]
-# PEP 8 (E, W), naming, pyupgrade, bugbear, simplify, and PEP 257 docstrings (D).
-select = ["E", "F", "I", "W", "N", "UP", "B", "SIM", "D"]
+# PEP 8 (E, W), naming, pyupgrade, bugbear, simplify, PEP 257 docstrings (D), blocking calls
+# in async code (ASYNC), and security checks ported from bandit (S).
+select = ["E", "F", "I", "W", "N", "UP", "B", "SIM", "D", "ASYNC", "S"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "pep257"
 
 [tool.ruff.lint.per-file-ignores]
 # Docstrings are required for the app and scripts, not for test functions.
-"tests/**" = ["D"]
+# Tests use assert (S101) and run the repo's own hook scripts (S603).
+"tests/**" = ["D", "S101", "S603"]
+# random only picks demo traffic and redirect targets, nothing security-sensitive.
+"main.py" = ["S311"]
+# repo_loop.py runs a fixed list of commands, never user input.
+"scripts/repo_loop.py" = ["S603"]
 
 [tool.ruff.format]
 quote-style = "double"

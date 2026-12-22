@@ -153,6 +153,15 @@ Example intentional main push:
 ALLOW_PROD_PUSH=true git push origin main
 ```
 
+## Claude Code harness
+
+`.claude/` holds the shared Claude Code setup. Project instructions stay in `AGENTS.md`. The hooks need `jq`.
+
+- After each edit to a Python file, a hook runs `ruff check --fix` and `ruff format` on it.
+- Before Claude finishes, a hook runs `make check-backend` if there are uncommitted Python, `pyproject.toml`, or `uv.lock` changes, and sends failures back to Claude once.
+- Shell commands Claude runs are sandboxed, and reads of `.env*` files are denied.
+- Agents: `perf-auditor`, `security-reviewer`, `test-architect`. Skills: `fastapi-endpoint`, `scaling-design`.
+
 ## Docker
 
 ```bash
@@ -189,6 +198,8 @@ The level column follows the status: `INFO` below 400, `WARNING` for 4xx, `ERROR
 
 ```text
 python-demo/
+├── .claude/
+├── AGENTS.md
 ├── main.py
 ├── tests/
 ├── Dockerfile
