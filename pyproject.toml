@@ -11,7 +11,7 @@ dependencies = [
     "fastapi==0.168.5",
     "uvicorn[standard]==0.58.0",
     "rich==15.0.0",
-    "httpx2==2.18.1",
+    "httpx2==2.18.2",
 ]
 
 [dependency-groups]
