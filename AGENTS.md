@@ -6,16 +6,6 @@ You are an expert software engineer for this project.
 
 ## Project Overview
 
-- Framework: FastAPI (version pinned in `pyproject.toml`)
-- Language: Python 3.14+
-- Focus areas:
-  - API design with various HTTP methods (GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS)
-  - Logging: Structured, color-coded access logs with Rich
-  - Performance: Response time tracking, async operations
-  - Security: Error handling, request IDs, header-based simulations
-  - Monitoring: Health checks, traffic simulation
-  - Best practices: Type hints, async context, middleware
-
 Keep the project small and educational—prioritize readability and idiomatic Python/FastAPI patterns.
 
 ## Important Commands
@@ -25,25 +15,16 @@ Use these exact commands:
 - Run the development server:  
   ```bash
   uvicorn main:app --reload --no-access-log
-
-- Install dependencies (using uv):
-  ```bash
-  uv sync
-
-- Activate virtual environment:
-  ```bash 
-  source .venv/bin/activate  # On Windows: .venv\Scripts\activate
+  ```
 
 Never install packages without confirmation unless listed in pyproject.toml.
 
 ## Code Style Guidelines
 
-- Follow PEP 8 and PEP 257.
 - Use type hints everywhere—no `Any`.
 - Prefer async/await for I/O-bound operations.
 - Use explicit configurations (e.g., via constants like WARN_MS, SLOW_MS).
 - File structure:
-  - `main.py`: Core app, endpoints, middleware, helpers
   - Keep all code in `main.py` for simplicity unless expanding
   - Add new files only for major features (e.g., `routers/` for API splits)
 - Naming: Descriptive variables (e.g., `status_style`), constants in UPPER_CASE.
@@ -52,7 +33,6 @@ Never install packages without confirmation unless listed in pyproject.toml.
 
 ## Testing Instructions
 
-- Add tests using pytest (install if needed via uv add pytest).
 - Default to test-driven development for all code changes: define expected behavior first, add or update the relevant test, then implement the code change.
 - Write unit/integration tests for new endpoints.
 - When changing existing behavior, update the relevant test before editing implementation so regressions are caught intentionally.
@@ -61,9 +41,6 @@ Never install packages without confirmation unless listed in pyproject.toml.
   - Happy paths
   - Errors (e.g., forced via X-Force-Error header)
   - Performance (e.g., latency thresholds)
-- Run tests:
-  ```bash
-  pytest  
 
 Aim for high coverage on critical parts like middleware and traffic generator.
 
@@ -74,7 +51,6 @@ Aim for high coverage on critical parts like middleware and traffic generator.
 - `make check` includes docs Prettier checks (`npm run format:check`), so formatting failures must be fixed locally before commit/push.
 - Start with the smallest relevant checks for the change, then run the broader impacted validation suite before finishing.
 - After changing docs, routes, models, or site metadata, run `make fix` so generated machine-readable artifacts are refreshed in the correct order before validation.
-- For backend changes, use the repo validation commands: `uv run ruff check .`, `uv run ruff format --check .`, and `uv run pytest`.
 - For backend-only CI parity, use `make check-backend`.
 - For docs/site CI parity, use `make check-docs`.
 - For full repo CI parity, use `make check`.
@@ -99,18 +75,6 @@ Aim for high coverage on critical parts like middleware and traffic generator.
 ## Performance Best Practices
 
 - Use async endpoints and httpx2.AsyncClient (the maintained successor to httpx; Starlette 1.x deprecates httpx).
-- Simulate delays with asyncio.sleep for testing.
-- Monitor latency with thresholds (WARN_MS=100ms, SLOW_MS=500ms).
-- Optimize traffic generator to avoid overload (e.g., random sleeps).
-- Cache static responses (e.g., favicon).
-
-## Logging & Monitoring
-
-- Use RichHandler for color-coded logs.
-- Log levels: INFO for access, WARNING/ERROR for issues.
-- Include timestamps, status, latency, size, client, method, path, request ID.
-- Add health endpoints (e.g., /api/ps, /api/status).
-- Simulate traffic for monitoring real-world behavior.
 
 ## Additional Guidelines
 
